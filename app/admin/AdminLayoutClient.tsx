@@ -7,7 +7,7 @@ import { useState } from 'react'
 import {
   LayoutDashboard, FileText, FilePlus, FileSignature,
   FolderOpen, LogOut, Menu, X, ChevronDown, ChevronRight,
-  Receipt, ClipboardList, Briefcase, Home, Loader2, HelpCircle, Camera, MessageSquare, Images
+  Receipt, ClipboardList, Briefcase, Home, Loader2, HelpCircle, Camera, MessageSquare, Images, Archive
 } from 'lucide-react'
 import { AdminTour, TOUR_EVENT } from './_components/AdminTour'
 import { ToastProvider } from './_components/Toast'
@@ -117,6 +117,7 @@ function AdminSidebar({ mobile, onClose }: { mobile?: boolean; onClose?: () => v
           {navLink('/admin/leads', <FileText className="w-4 h-4" />, 'Leads and Referrals')}
           {navLink('/admin/messages', <MessageSquare className="w-4 h-4" />, 'Client Messages')}
           {navLink('/admin/past-projects', <Images className="w-4 h-4" />, 'Past Projects')}
+          {navLink('/admin/archives', <Archive className="w-4 h-4" />, 'Archives')}
         </div>
       </nav>
 

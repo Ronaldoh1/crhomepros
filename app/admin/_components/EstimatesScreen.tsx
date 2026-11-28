@@ -100,7 +100,7 @@ export function EstimatesScreen({ initialView = 'all', startWithNew = false }: {
 
   const loadNotes = async () => {
     setLoading(true); setLoadError('')
-    try { setNotes(await getFieldNotes()) } catch (err) {
+    try { setNotes((await getFieldNotes()).filter(n => !n.archived)) } catch (err) {
       console.error(err)
       setLoadError(err instanceof Error ? err.message : String(err))
     }
@@ -112,7 +112,8 @@ export function EstimatesScreen({ initialView = 'all', startWithNew = false }: {
     // a phone or tablet has a camera worth offering; a computer only chooses files
     setIsMobile(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && window.matchMedia('(pointer: coarse)').matches))
     getReferrals().then(setReferrals).catch(() => {})
-    getFieldNotes().then(all => {
+    getFieldNotes().then(allRaw => {
+      const all = allRaw.filter(n => !n.archived)
       setNotes(all); setLoading(false)
       const open = params.get('open')
       const found = open && all.find(n => n.id === open)

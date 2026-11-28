@@ -224,6 +224,9 @@ export interface DocumentRecord {
    *  printed and signed on paper instead of emailed. Set on the estimate and
    *  carried onto the contract and invoice made from it. */
   walkin?: boolean
+  /** Archived with its project: hidden from the working lists, shown in Archives. */
+  archived?: boolean
+  archivedAt?: string
   /** When Carlos texted this document's link to the client (via the Messages app).
    *  A record that the link went out, independent of email. */
   textedAt?: string
@@ -538,6 +541,10 @@ export interface FieldNoteRecord {
   /** Walk-in / in-person job: printed and signed on paper, not emailed. Carried
    *  onto the contract and invoice made from this estimate. */
   walkin?: boolean
+  /** Archived: the whole project (this estimate + its contract + invoice) is done
+   *  and hidden from the working lists. It still lives in the Archives page. */
+  archived?: boolean
+  archivedAt?: string
   createdAt?: any
   updatedAt?: any
 }
@@ -606,6 +613,39 @@ export async function getFieldNotes(): Promise<FieldNoteRecord[]> {
 export async function deleteFieldNote(id: string): Promise<void> {
   const db = requireDb()
   await deleteDoc(doc(db, FIELD_NOTES_COLLECTION, id))
+}
+
+// ============================================
+// Archiving whole projects
+// ============================================
+// A "project" is an estimate plus the contract and invoice made from it (linked
+// by estimateId). Archiving sets a flag on all of them so they drop out of the
+// working lists but stay available on the Archives page. The estimate id is the
+// project key; a document with no estimate is archived on its own.
+
+/** All documents + the field note that belong to one project (by estimate id). */
+async function projectMembers(estimateId: string): Promise<{ note: FieldNoteRecord | null; docs: DocumentRecord[] }> {
+  const db = requireDb()
+  const note = await getFieldNote(estimateId)
+  const snap = await getDocs(query(collection(db, DOCS_COLLECTION), where('estimateId', '==', estimateId)))
+  const docs = snap.docs.map(d => ({ ...d.data(), id: d.id } as DocumentRecord))
+  return { note, docs }
+}
+
+/** Archive or un-archive an entire project by its estimate id. */
+export async function setProjectArchived(estimateId: string, archived: boolean): Promise<void> {
+  const { note, docs } = await projectMembers(estimateId)
+  const at = archived ? new Date().toISOString() : ''
+  const patch = archived ? { archived: true, archivedAt: at } : { archived: false, archivedAt: null as any }
+  await Promise.all([
+    note ? updateFieldNote(estimateId, patch).catch(() => {}) : Promise.resolve(),
+    ...docs.map(d => d.id ? saveDocumentPatch(d.id, patch as Partial<DocumentRecord>).catch(() => {}) : Promise.resolve()),
+  ])
+}
+
+/** Archive or un-archive a single standalone document (no estimate behind it). */
+export async function setDocumentArchived(id: string, archived: boolean): Promise<void> {
+  await saveDocumentPatch(id, { archived, archivedAt: archived ? new Date().toISOString() : (null as any) })
 }
 
 

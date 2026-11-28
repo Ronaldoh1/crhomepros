@@ -52,7 +52,7 @@ export function DocumentList({ type, title, createHref, createLabel, view = 'sen
 
   const loadDocs = async () => {
     try {
-      const data = await getDocumentsByType(type)
+      const data = (await getDocumentsByType(type)).filter(d => !d.archived)
       setDocs(data)
     } catch (err) {
       console.error('Failed to load documents:', err)

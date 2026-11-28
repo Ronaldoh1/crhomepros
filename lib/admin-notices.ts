@@ -35,9 +35,12 @@ function docLink(m: ClientMessage) {
 
 export async function loadAdminNotices(): Promise<{ notices: AdminNotice[]; stats: AdminStats }> {
   const safe = async <T,>(p: Promise<T[]>): Promise<T[]> => { try { return await p } catch (e) { console.error(e); return [] } }
-  const [messages, leads, referrals, notes, docs, projects] = await Promise.all([
+  const [messages, leads, referrals, notesRaw, docsRaw, projects] = await Promise.all([
     safe(getClientMessages(100)), safe(getLeads()), safe(getReferrals()), safe(getFieldNotes()), safe(getAllDocuments()), safe(getPastProjects()),
   ])
+  // Archived projects are done — they never produce notifications or count in stats.
+  const notes = notesRaw.filter(n => !n.archived)
+  const docs = docsRaw.filter(d => !d.archived)
   const list: AdminNotice[] = []
 
   messages.filter((m: ClientMessage) => !m.read && m.from !== 'carlos').forEach(m => {
