@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Receipt, Loader2, Send, Download, CheckCircle, FileSignature, AlertTriangle, Briefcase, Circle, Printer, Store, Archive } from 'lucide-react'
-import { getDocument, saveDocument, getDocumentsByType, getSavedSignatureUrl, setProjectArchived, type DocumentRecord } from '@/lib/firebase-auth'
+import { getDocument, saveDocument, getDocumentsByType, getSavedSignatureUrl, setProjectArchived, isDocFinished, type DocumentRecord } from '@/lib/firebase-auth'
 import { pingNotifications } from '../_components/Notifications'
 import { adminFetch } from '@/lib/admin-api'
 import { balanceDue, buildPayments, paidSoFar, nextPayment, usd, type Payment } from '@/lib/payment-plan'
@@ -70,6 +70,7 @@ export default function InvoicePage() {
 
   const isDraft = doc?.status === 'draft'
   const isVoid = doc?.status === 'void'
+  const finished = !!doc && isDocFinished(doc) // paid in full, void, or cancelled
   const isWalkin = !!doc?.walkin
   const total = doc?.total || 0
   const paid = paidSoFar(payments)
@@ -239,7 +240,7 @@ export default function InvoicePage() {
           <p className="text-white mt-1">{doc.clientName} · {doc.projectName}</p>
         </div>
         <div className="flex items-center gap-2">
-          {balance <= 0 && doc.estimateId && !isVoid && (
+          {doc.estimateId && (
             <button onClick={() => setAskArchive(true)} className="text-sm px-3 py-1.5 rounded-full bg-slate-700 text-white hover:bg-slate-600 flex items-center gap-1.5"><Archive className="w-4 h-4" /> Archive project</button>
           )}
           <span className={`px-3 py-1.5 rounded-full text-white text-sm font-bold ${stateChip[0]}`}>{stateChip[1]}</span>
@@ -377,15 +378,25 @@ export default function InvoicePage() {
 
       <ConfirmDialog
         open={askArchive}
-        title="Paid in full — archive this project?"
-        confirmLabel="Archive project"
+        title={finished ? (balance <= 0 ? 'Paid in full — archive this project?' : 'Archive this project?') : 'Archive an unfinished project?'}
+        confirmLabel={finished ? 'Archive project' : 'Archive anyway'}
         cancelLabel="Keep it in the lists"
+        danger={!finished}
         busy={archiving}
         onConfirm={archiveProject}
-        onCancel={() => { setAskArchive(false); if (!isWalkin) router.push('/admin/invoices/sent') }}
+        onCancel={() => { setAskArchive(false); if (balance <= 0 && !isWalkin) router.push('/admin/invoices/sent') }}
       >
-        <p>This invoice is paid in full. You can archive the whole project — the estimate, the contract and this invoice — so it drops out of your working lists.</p>
-        <p className="mt-2">You'll still find it anytime under <strong>Archives</strong>, and you can restore it from there.</p>
+        {finished ? (
+          <>
+            <p>{balance <= 0 ? 'This invoice is paid in full.' : isVoid ? 'This invoice is void.' : 'This project is closed.'} You can archive the whole project — the estimate, the contract and this invoice — so it drops out of your working lists.</p>
+            <p className="mt-2">You'll still find it anytime under <strong>Archives</strong>, and you can restore it from there.</p>
+          </>
+        ) : (
+          <>
+            <p><strong>This project isn't finished yet</strong> — the invoice isn't paid in full, and nothing has been cancelled or voided. Archiving will take the estimate, contract and invoice out of your working lists.</p>
+            <p className="mt-2">Only archive if you're sure you're done with it. You can restore it anytime from <strong>Archives</strong>.</p>
+          </>
+        )}
       </ConfirmDialog>
     </div>
   )

@@ -648,6 +648,13 @@ export async function setDocumentArchived(id: string, archived: boolean): Promis
   await saveDocumentPatch(id, { archived, archivedAt: archived ? new Date().toISOString() : (null as any) })
 }
 
+/** A document represents a "finished" project when it is paid in full, void, or
+ *  cancelled — the states where there is nothing left to do. Used to decide
+ *  whether archiving needs a confirmation (unfinished) or not (finished). */
+export function isDocFinished(d: Pick<DocumentRecord, 'status'>): boolean {
+  return d.status === 'paid' || d.status === 'void' || d.status === 'cancelled'
+}
+
 
 // ============================================
 // Client messages and notifications
