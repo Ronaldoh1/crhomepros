@@ -18,7 +18,7 @@ export default function SignedDocumentsPage() {
   const loadDocs = async () => {
     try {
       const data = await getAllDocuments()
-      setDocs(data)
+      setDocs(data.filter(d => !d.archived)) // archived docs live in Archives, not here
     } catch (err) { console.error('Load failed:', err) }
     setLoading(false)
   }
