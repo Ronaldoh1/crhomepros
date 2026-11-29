@@ -3,9 +3,8 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Receipt, Loader2, Send, Download, CheckCircle, FileSignature, AlertTriangle, Briefcase, Circle, Printer, Store, Archive } from 'lucide-react'
-import { getDocument, saveDocument, getDocumentsByType, getSavedSignatureUrl, setProjectArchived, isDocFinished, type DocumentRecord } from '@/lib/firebase-auth'
-import { pingNotifications } from '../_components/Notifications'
+import { Receipt, Loader2, Send, Download, CheckCircle, FileSignature, AlertTriangle, Briefcase, Circle, Printer, Store } from 'lucide-react'
+import { getDocument, saveDocument, getDocumentsByType, getSavedSignatureUrl, type DocumentRecord } from '@/lib/firebase-auth'
 import { adminFetch } from '@/lib/admin-api'
 import { balanceDue, buildPayments, paidSoFar, nextPayment, usd, type Payment } from '@/lib/payment-plan'
 import { SignaturePad } from '../_components/SignaturePad'
@@ -40,8 +39,6 @@ export default function InvoicePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [waiting, setWaiting] = useState<DocumentRecord[]>([]) // signed contracts with no invoice yet
-  const [askArchive, setAskArchive] = useState(false) // offer to archive once paid in full
-  const [archiving, setArchiving] = useState(false)
   const [busy, setBusy] = useState('')
   const [pdf, setPdf] = useState<ReadyPdf | null>(null)
   const [summary, setSummary] = useState(false)
@@ -70,7 +67,6 @@ export default function InvoicePage() {
 
   const isDraft = doc?.status === 'draft'
   const isVoid = doc?.status === 'void'
-  const finished = !!doc && isDocFinished(doc) // paid in full, void, or cancelled
   const isWalkin = !!doc?.walkin
   const total = doc?.total || 0
   const paid = paidSoFar(payments)
@@ -144,25 +140,10 @@ export default function InvoicePage() {
       setDoc(updated)
       setSummary(false)
       toast(`${unticked ? 'Corrected invoice' : isDraft ? 'Invoice' : 'Updated invoice'} sent to client: ${doc.clientName || doc.clientEmail}`)
-      // Paid in full? Offer to archive the whole project instead of leaving now.
-      if (balance <= 0 && doc.estimateId) { setAskArchive(true) }
-      else router.push('/admin/invoices/sent')
+      if (balance <= 0) toast('Paid in full. You can archive this job from Projects when you\'re ready.')
+      router.push('/admin/invoices/sent')
     } catch (e) { toast(e instanceof Error ? e.message : 'The invoice was not sent.', 'error') }
     setSending(false)
-  }
-
-  // Archive the whole project (estimate + contract + invoice) once it's paid.
-  const archiveProject = async () => {
-    if (!doc?.estimateId) { setAskArchive(false); return }
-    setArchiving(true)
-    try {
-      await setProjectArchived(doc.estimateId, true)
-      toast('Project archived. Find it under Archives.')
-      pingNotifications()
-      setAskArchive(false)
-      router.push('/admin/archives')
-    } catch (e) { toast(e instanceof Error ? e.message : 'Could not archive the project.', 'error') }
-    setArchiving(false)
   }
 
   // Walk-in invoice: no email. Save the status and payments, then open the PDF to print.
@@ -179,7 +160,7 @@ export default function InvoicePage() {
       setDoc(updated)
       await openPdf()
       toast(isDraft ? `Invoice ${doc.number} approved. Print it and hand it over.` : balance <= 0 ? `Invoice ${doc.number} marked paid in full.` : `Payment recorded on invoice ${doc.number}. Print the updated copy.`)
-      if (balance <= 0 && doc.estimateId) setAskArchive(true)
+      if (balance <= 0) toast('Paid in full. You can archive this job from Projects when you\'re ready.')
     } catch (e) { toast(e instanceof Error ? e.message : 'The invoice was not saved.', 'error') }
     setSending(false)
   }
@@ -240,9 +221,6 @@ export default function InvoicePage() {
           <p className="text-white mt-1">{doc.clientName} · {doc.projectName}</p>
         </div>
         <div className="flex items-center gap-2">
-          {doc.estimateId && (
-            <button onClick={() => setAskArchive(true)} className="text-sm px-3 py-1.5 rounded-full bg-slate-700 text-white hover:bg-slate-600 flex items-center gap-1.5"><Archive className="w-4 h-4" /> Archive project</button>
-          )}
           <span className={`px-3 py-1.5 rounded-full text-white text-sm font-bold ${stateChip[0]}`}>{stateChip[1]}</span>
         </div>
       </div>
@@ -375,29 +353,6 @@ export default function InvoicePage() {
         {toUntick !== null && payments.slice(toUntick + 1).some(p => p.received) && <p>Later payments will be unticked too, because payments are received in order.</p>}
       </ConfirmDialog>
       <PdfDialog pdf={pdf} onClose={() => setPdf(null)} />
-
-      <ConfirmDialog
-        open={askArchive}
-        title={finished ? (balance <= 0 ? 'Paid in full — archive this project?' : 'Archive this project?') : 'Archive an unfinished project?'}
-        confirmLabel={finished ? 'Archive project' : 'Archive anyway'}
-        cancelLabel="Keep it in the lists"
-        danger={!finished}
-        busy={archiving}
-        onConfirm={archiveProject}
-        onCancel={() => { setAskArchive(false); if (balance <= 0 && !isWalkin) router.push('/admin/invoices/sent') }}
-      >
-        {finished ? (
-          <>
-            <p>{balance <= 0 ? 'This invoice is paid in full.' : isVoid ? 'This invoice is void.' : 'This project is closed.'} You can archive the whole project — the estimate, the contract and this invoice — so it drops out of your working lists.</p>
-            <p className="mt-2">You'll still find it anytime under <strong>Archives</strong>, and you can restore it from there.</p>
-          </>
-        ) : (
-          <>
-            <p><strong>This project isn't finished yet</strong> — the invoice isn't paid in full, and nothing has been cancelled or voided. Archiving will take the estimate, contract and invoice out of your working lists.</p>
-            <p className="mt-2">Only archive if you're sure you're done with it. You can restore it anytime from <strong>Archives</strong>.</p>
-          </>
-        )}
-      </ConfirmDialog>
     </div>
   )
 }

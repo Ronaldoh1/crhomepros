@@ -116,7 +116,7 @@ function AdminSidebar({ mobile, onClose }: { mobile?: boolean; onClose?: () => v
           {navLink('/admin/documents', <FileSignature className="w-4 h-4" />, 'Signed Documents')}
           {navLink('/admin/leads', <FileText className="w-4 h-4" />, 'Leads and Referrals')}
           {navLink('/admin/messages', <MessageSquare className="w-4 h-4" />, 'Client Messages')}
-          {navLink('/admin/past-projects', <Images className="w-4 h-4" />, 'Past Projects')}
+          {navLink('/admin/past-projects', <Images className="w-4 h-4" />, 'Projects')}
           {navLink('/admin/archives', <Archive className="w-4 h-4" />, 'Archives')}
         </div>
       </nav>

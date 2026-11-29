@@ -1,14 +1,15 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Images, Loader2, Camera, ImagePlus, Plus, X, CheckCircle, Trash2, Lock, Eye, Save } from 'lucide-react'
+import { Images, Loader2, Camera, ImagePlus, Plus, X, CheckCircle, Trash2, Lock, Eye, Save, Archive } from 'lucide-react'
 import {
-  getPastProjects, updatePastProject, createPastProject, deletePastProject, uploadProjectPhoto, deleteFieldPhoto, publishProject, unpublishProject,
+  getPastProjects, updatePastProject, createPastProject, deletePastProject, uploadProjectPhoto, deleteFieldPhoto, publishProject, unpublishProject, setProjectArchived,
   type PastProject,
 } from '@/lib/firebase-auth'
 import { shrinkPhoto } from '@/lib/shrink-photo'
 import { useToast } from '../_components/Toast'
 import { ConfirmDialog } from '../_components/DocumentGuards'
+import { pingNotifications } from '../_components/Notifications'
 
 /**
  * Past projects. One is started automatically when a client signs a contract:
@@ -26,12 +27,13 @@ export default function PastProjectsPage() {
   const [toDelete, setToDelete] = useState<PastProject | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [toPublish, setToPublish] = useState<PastProject | null>(null)
+  const [toArchive, setToArchive] = useState<PastProject | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const camRef = useRef<HTMLInputElement>(null)
   const target = useRef<{ id: string; phase: 'before' | 'after' } | null>(null)
 
   const load = async () => {
-    try { setProjects(await getPastProjects()) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    try { setProjects((await getPastProjects()).filter(p => !p.archived)) } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     setLoading(false)
   }
   useEffect(() => { load() }, [])
@@ -83,6 +85,20 @@ export default function PastProjectsPage() {
     } catch (e) { toast(e instanceof Error ? e.message : 'Not added', 'error') }
   }
 
+  // Archive the whole project: this record plus its estimate, contract and invoice.
+  const archive = async (p: PastProject) => {
+    setToArchive(null)
+    setBusy(`arch-${p.id}`)
+    try {
+      if (p.estimateId) await setProjectArchived(p.estimateId, true)
+      else await updatePastProject(p.id!, { archived: true, archivedAt: new Date().toISOString() })
+      setProjects(prev => prev.filter(x => x.id !== p.id))
+      toast(`${p.title} archived. Find it under Archives.`)
+      pingNotifications()
+    } catch (e) { toast(e instanceof Error ? e.message : 'Could not archive.', 'error'); load() }
+    setBusy('')
+  }
+
   const ic = 'w-full bg-slate-800 border border-white/30 rounded-xl px-4 py-3 text-white text-base placeholder-slate-300 outline-none focus:border-blue-500'
   const lc = 'text-sm font-medium text-white mb-1.5 block'
 
@@ -113,7 +129,7 @@ export default function PastProjectsPage() {
       <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
 
       <div className="flex items-center justify-between gap-4 mb-2">
-        <h1 className="text-2xl font-bold text-white flex items-center gap-3"><Images className="w-6 h-6 text-amber-300" /> Past Projects</h1>
+        <h1 className="text-2xl font-bold text-white flex items-center gap-3"><Images className="w-6 h-6 text-amber-300" /> Projects</h1>
         <button onClick={addManual} className="flex-shrink-0 px-4 py-3 rounded-xl bg-green-600 text-white font-semibold hover:bg-green-700 flex items-center gap-2"><Plus className="w-5 h-5" /> Add</button>
       </div>
       <p className="text-white text-sm mb-4">A project starts by itself when a client signs a contract. The photos from your field estimate become the "before" photos. Add the "after" photos when the job is done.</p>
@@ -149,8 +165,15 @@ export default function PastProjectsPage() {
                       <input type="checkbox" disabled={!canPublish} checked={!!p.published && canPublish} onChange={e => (e.target.checked ? setToPublish(p) : patch(p, { published: false }, `${p.title} was removed from the website`))} className="w-4 h-4" /> Show on the website
                     </label>
                     <button onClick={() => setPreview(preview === p.id ? null : p.id!)} className="text-sm px-3 py-2 rounded-lg bg-slate-700 text-white hover:bg-slate-600 flex items-center gap-1.5"><Eye className="w-4 h-4" /> {preview === p.id ? 'Hide' : 'Show'} public view</button>
-                    <button onClick={() => setToDelete(p)} className="text-sm px-3 py-2 rounded-lg bg-red-800 text-white hover:bg-red-700 flex items-center gap-1.5 ml-auto"><Trash2 className="w-4 h-4" /> Delete</button>
+                    <button
+                      onClick={() => done && setToArchive(p)}
+                      disabled={!done || busy === `arch-${p.id}`}
+                      title={done ? 'Archive the whole project (estimate, contract and invoice)' : 'Mark the project completed first'}
+                      className={`text-sm px-3 py-2 rounded-lg flex items-center gap-1.5 ml-auto ${done ? 'bg-slate-700 text-white hover:bg-slate-600' : 'bg-slate-800 text-white/50 cursor-not-allowed'}`}
+                    >{busy === `arch-${p.id}` ? <Loader2 className="w-4 h-4 animate-spin" /> : <Archive className="w-4 h-4" />} Archive</button>
+                    <button onClick={() => setToDelete(p)} className="text-sm px-3 py-2 rounded-lg bg-red-800 text-white hover:bg-red-700 flex items-center gap-1.5"><Trash2 className="w-4 h-4" /> Delete</button>
                   </div>
+                  {!done && <p className="text-xs text-white/70 -mt-1">Tip: <strong>Mark completed</strong> to enable <strong>Archive</strong> (and ticking <strong>Show on the website</strong> also needs an "after" photo).</p>}
                   {preview === p.id && (
                     <div className="rounded-xl bg-white text-slate-900 p-5">
                       <p className="text-xs font-bold uppercase tracking-wide text-amber-700 mb-1">What visitors would see</p>
@@ -172,6 +195,13 @@ export default function PastProjectsPage() {
         <p>Anyone visiting crhomepros.com will see the <strong>title, city, what was done, and all {(toPublish?.beforePhotos || []).length + (toPublish?.afterPhotos || []).length} photos</strong> (before and after).</p>
         <p>They will not see the client's name, address, email or price.</p>
         <p><strong>Before you say yes:</strong> make sure the client is fine with photos of their home being shown, and that no photo shows a house number, a license plate, a face or anything personal. Remove any photo that does.</p>
+      </ConfirmDialog>
+
+      <ConfirmDialog open={!!toArchive} title={`Archive "${toArchive?.title || ''}"?`} confirmLabel="Archive project" cancelLabel="Not yet"
+        onCancel={() => setToArchive(null)}
+        onConfirm={() => archive(toArchive!)}>
+        <p>This files away the <strong>whole project</strong> — the estimate, the contract and the invoice, along with this project and its photos — so it leaves your working lists.</p>
+        <p className="mt-2">You'll find it anytime under <strong>Archives</strong>, and you can restore it from there.</p>
       </ConfirmDialog>
 
       <ConfirmDialog open={!!toDelete} danger title={`Delete the project "${toDelete?.title || ''}"?`} confirmLabel="Yes, delete it" cancelLabel="Keep it"

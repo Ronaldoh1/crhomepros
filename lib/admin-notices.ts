@@ -64,7 +64,7 @@ export async function loadAdminNotices(): Promise<{ notices: AdminNotice[]; stat
     .forEach(n => list.push({ key: `fu-${n.id}`, kind: 'followup', icon: 'CalendarClock', tone: 'bg-red-800 text-white', title: `Follow up with ${n.clientName}`, detail: n.projectName, href: `/admin/estimates?open=${n.id}`, open: 'Open estimate', when: ms(n.followUpDate ? new Date(n.followUpDate) : n.updatedAt) }))
 
   const invoiced = new Set(docs.filter(d => d.type === 'invoice' && d.status !== 'draft' && d.status !== 'void').map(d => (d as any).clientEmailKey).filter(Boolean))
-  projects.filter(p => !(p.afterPhotos || []).length && p.clientEmailKey && invoiced.has(p.clientEmailKey))
+  projects.filter(p => !p.archived && !(p.afterPhotos || []).length && p.clientEmailKey && invoiced.has(p.clientEmailKey))
     .forEach(p => list.push({ key: `after-${p.id}`, kind: 'after', icon: 'Images', tone: 'bg-amber-800 text-white', title: `Add the "after" photos for ${p.title}`, detail: `You invoiced ${p.clientName}. Finished photos complete the project.`, href: `/admin/past-projects#p-${p.id}`, open: 'Open project', when: ms(p.updatedAt) }))
 
   list.sort((a, b) => (b.when || Date.now()) - (a.when || Date.now()))

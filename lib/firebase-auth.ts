@@ -632,14 +632,20 @@ async function projectMembers(estimateId: string): Promise<{ note: FieldNoteReco
   return { note, docs }
 }
 
-/** Archive or un-archive an entire project by its estimate id. */
+/** Archive or un-archive an entire project by its estimate id. Flags the
+ *  estimate, its contract and invoice, AND any Projects record for the job, so
+ *  the whole thing moves to/from Archives together. */
 export async function setProjectArchived(estimateId: string, archived: boolean): Promise<void> {
+  const db = requireDb()
   const { note, docs } = await projectMembers(estimateId)
   const at = archived ? new Date().toISOString() : ''
   const patch = archived ? { archived: true, archivedAt: at } : { archived: false, archivedAt: null as any }
+  // Projects records that belong to this estimate
+  const projSnap = await getDocs(query(collection(db, 'past_projects'), where('estimateId', '==', estimateId)))
   await Promise.all([
     note ? updateFieldNote(estimateId, patch).catch(() => {}) : Promise.resolve(),
     ...docs.map(d => d.id ? saveDocumentPatch(d.id, patch as Partial<DocumentRecord>).catch(() => {}) : Promise.resolve()),
+    ...projSnap.docs.map(pd => updatePastProject(pd.id, patch as Partial<PastProject>).catch(() => {})),
   ])
 }
 
@@ -709,6 +715,9 @@ export interface PastProject {
   afterPhotos: string[]
   afterPaths?: string[]
   status: 'in-progress' | 'completed'
+  /** Archived with its documents: hidden from the Projects working list, in Archives. */
+  archived?: boolean
+  archivedAt?: string
   /** Carlos marked it ready for the public gallery (nothing is public yet) */
   published: boolean
   /** Public wording, with no client details */
