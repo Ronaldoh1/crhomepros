@@ -108,10 +108,21 @@ if (KEY_FILE) {
   privateKey = (process.env.FIREBASE_ADMIN_PRIVATE_KEY || '').replace(/\\n/g, '\n')
 }
 
-// The original bucket crhomepros.firebasestorage.app is offline (402); the live
-// one is crhomepros-9309c.firebasestorage.app. Auto-correct the dead name so the
-// storage wipe hits the real files even if .env.local still has the old value.
-let bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`
+// Resolve the storage bucket. The original crhomepros.firebasestorage.app is
+// offline (402); the live one is <projectId>.firebasestorage.app. When a
+// --key-file is used, always derive from the service account's project and
+// ignore any stale/polluted env var. An explicit --bucket wins over everything.
+// trim() strips trailing newlines that a `vercel env pull` can bake into values.
+let bucketName
+const bucketOverride = argValue('--bucket')
+if (bucketOverride) {
+  bucketName = bucketOverride.trim()
+} else if (KEY_FILE) {
+  bucketName = `${projectId}.firebasestorage.app`
+} else {
+  bucketName = (process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`).trim()
+}
+// Final guard: the known-dead bucket name always maps to the live one.
 if (bucketName === 'crhomepros.firebasestorage.app') {
   bucketName = 'crhomepros-9309c.firebasestorage.app'
   console.log('ℹ️  Using live bucket crhomepros-9309c.firebasestorage.app (the old one is offline).')
@@ -164,7 +175,13 @@ async function countStorage(prefix) {
 }
 
 async function deleteStorage(prefix) {
-  const [files] = await bucket.getFiles({ prefix })
+  let files
+  try {
+    ;[files] = await bucket.getFiles({ prefix })
+  } catch (e) {
+    console.log(`   ${prefix} — skipped (bucket "${bucketName}" not reachable: ${e?.message || e})`)
+    return 0
+  }
   let n = 0
   for (const f of files) { await f.delete().catch(() => {}); n++; if (n % 20 === 0) process.stdout.write(`\r   ${prefix}: deleted ${n}…`) }
   process.stdout.write(`\r   ${prefix}: deleted ${n}            \n`)
