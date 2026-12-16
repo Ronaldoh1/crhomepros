@@ -23,6 +23,12 @@
  * RUN (from the repo root, on the machine that has .env.local):
  *   node scripts/reset-database.mjs --dry-run     # see what would go
  *   node scripts/reset-database.mjs               # do it (asks to confirm)
+ *
+ * CREDENTIALS: by default reads FIREBASE_ADMIN_* from .env.local. If those are
+ * missing (e.g. they live only in Vercel as Sensitive values that can't be
+ * pulled), point the script at a service-account JSON downloaded from the
+ * Firebase console instead — the key stays in native PEM form, no escaping:
+ *   node scripts/reset-database.mjs --key-file ./service-account.json --dry-run
  */
 
 import { initializeApp, cert, getApps } from 'firebase-admin/app'
@@ -32,6 +38,13 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 
 const DRY_RUN = process.argv.includes('--dry-run')
+
+// --key-file ./service-account.json  (optional; overrides env credentials)
+function argValue(flag) {
+  const i = process.argv.indexOf(flag)
+  return i !== -1 && process.argv[i + 1] ? process.argv[i + 1] : null
+}
+const KEY_FILE = argValue('--key-file')
 
 // Transaction collections to wipe. Everything a client or job created.
 const COLLECTIONS = [
@@ -70,9 +83,30 @@ function loadEnv() {
 }
 loadEnv()
 
-const projectId = process.env.FIREBASE_ADMIN_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
-const clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL
-const privateKey = (process.env.FIREBASE_ADMIN_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+// Credentials: a --key-file service-account JSON wins; otherwise env vars.
+let projectId, clientEmail, privateKey
+if (KEY_FILE) {
+  if (!existsSync(KEY_FILE)) {
+    console.error(`\n❌ --key-file not found: ${KEY_FILE}\n`)
+    process.exit(1)
+  }
+  let sa
+  try {
+    sa = JSON.parse(readFileSync(KEY_FILE, 'utf8'))
+  } catch (e) {
+    console.error(`\n❌ Could not parse ${KEY_FILE} as JSON: ${e?.message || e}\n`)
+    process.exit(1)
+  }
+  projectId = sa.project_id
+  clientEmail = sa.client_email
+  // Key is already real PEM in the JSON; still normalize any \n just in case.
+  privateKey = (sa.private_key || '').replace(/\\n/g, '\n')
+  console.log(`ℹ️  Using credentials from ${KEY_FILE}`)
+} else {
+  projectId = process.env.FIREBASE_ADMIN_PROJECT_ID || process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+  clientEmail = process.env.FIREBASE_ADMIN_CLIENT_EMAIL
+  privateKey = (process.env.FIREBASE_ADMIN_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+}
 
 // The original bucket crhomepros.firebasestorage.app is offline (402); the live
 // one is crhomepros-9309c.firebasestorage.app. Auto-correct the dead name so the
@@ -84,9 +118,9 @@ if (bucketName === 'crhomepros.firebasestorage.app') {
 }
 
 if (!projectId || !clientEmail || !privateKey) {
-  console.error('\n❌ Missing Firebase admin credentials in .env.local:')
-  console.error('   need FIREBASE_ADMIN_PROJECT_ID, FIREBASE_ADMIN_CLIENT_EMAIL, FIREBASE_ADMIN_PRIVATE_KEY')
-  console.error('   (run this from the repo root, on the machine that has .env.local)\n')
+  console.error('\n❌ Missing Firebase admin credentials.')
+  console.error('   Either set FIREBASE_ADMIN_PROJECT_ID / FIREBASE_ADMIN_CLIENT_EMAIL / FIREBASE_ADMIN_PRIVATE_KEY in .env.local,')
+  console.error('   or pass a service-account JSON:  --key-file ./service-account.json\n')
   process.exit(1)
 }
 
