@@ -59,6 +59,11 @@ const NEXT: Record<EstimateStatus, EstimateStatus[]> = {
 const OPEN: EstimateStatus[] = ['new', 'quoted', 'accepted', 'reopened']
 const statusOf = (n: FieldNoteRecord): EstimateStatus => (n.status in STATUS ? (n.status as EstimateStatus) : 'new')
 const today = () => new Date().toISOString().split('T')[0]
+/** YYYY-MM-DD in the device's own time zone, `days` and `years` from now (for the follow-up picker) */
+const localDay = (days: number, years = 0) => {
+  const d = new Date(); d.setFullYear(d.getFullYear() + years); d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 const shortDay = (d?: string) => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '')
 
 /** A photo in the editor: already saved (url) or new from the camera (blob) */
@@ -365,7 +370,17 @@ export function EstimatesScreen({ initialView = 'all', startWithNew = false }: {
               </span>
             </label>
             <div><label className={lc}>Next steps</label><textarea value={form.nextSteps} onChange={e => set('nextSteps', e.target.value)} rows={2} className={ic} /></div>
-            <div><label className={lc}>Follow up with the client on</label><input type="date" value={form.followUpDate} onChange={e => set('followUpDate', e.target.value)} className={ic} /><p className="text-sm text-white mt-1.5">Optional. The list reminds you when this day arrives.</p></div>
+            <div>
+              <label className={lc}>Follow up with the client on</label>
+              <input type="date" value={form.followUpDate} min={localDay(0)} max={localDay(0, 5)} onChange={e => set('followUpDate', e.target.value)} className={ic} />
+              <div className="flex flex-wrap gap-2 mt-2">
+                {([['1 week', 7], ['2 weeks', 14], ['1 month', 30], ['3 months', 90], ['6 months', 182]] as const).map(([label, days]) => (
+                  <button key={label} type="button" onClick={() => set('followUpDate', localDay(days))} className="px-3 py-1.5 rounded-full bg-slate-700 hover:bg-slate-600 text-white text-sm">{label}</button>
+                ))}
+                {form.followUpDate && <button type="button" onClick={() => set('followUpDate', '')} className="px-3 py-1.5 rounded-full border border-white/30 text-white text-sm">Clear</button>}
+              </div>
+              <p className="text-sm text-white mt-1.5">Optional. The list reminds you when this day arrives. Any date up to five years out works, including next year.</p>
+            </div>
           </div>
         </div>
       </div>
